@@ -12,7 +12,11 @@
 from __future__ import annotations
 
 import random
+import shutil
+import subprocess
+import tempfile
 import threading
+import urllib.parse
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -22,6 +26,120 @@ from urllib3.util.retry import Retry
 
 from .errors import ProxyRotationRequired, RegisterError
 from .log import log
+
+
+def _ssl_available() -> bool:
+    try:
+        import ssl  # noqa: F401
+
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_HAS_SSL = _ssl_available()
+
+
+def curl_request(
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, Any] | None = None,
+    data: Any = None,
+    proxy: str | None = None,
+    timeout: float = 20.0,
+    verify: bool = True,
+    allow_redirects: bool = True,
+) -> requests.Response:
+    """当本机 Python 缺少可用 ``_ssl`` 模块时的透明 ``curl`` HTTPS 兜底实现。"""
+    curl_bin = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl_bin:
+        raise RegisterError("network", "Python SSL 模块不可用且系统未找到 curl，无法发起 HTTPS 请求", code="ssl_unavailable")
+
+    full_url = url
+    if params:
+        q = urllib.parse.urlencode(params, doseq=True)
+        sep = "&" if "?" in full_url else "?"
+        full_url = f"{full_url}{sep}{q}"
+
+    hdr_tmp = tempfile.NamedTemporaryFile(prefix="pkm_hdr_", suffix=".txt", delete=False)
+    hdr_path = Path(hdr_tmp.name)
+    hdr_tmp.close()
+
+    cmd = [
+        curl_bin,
+        "-sS",
+        "-X",
+        method.upper(),
+        "--max-time",
+        str(max(1, int(timeout))),
+        "-D",
+        str(hdr_path),
+    ]
+    if allow_redirects:
+        cmd.append("-L")
+    if not verify:
+        cmd.append("-k")
+    if proxy:
+        cmd.extend(["-x", proxy])
+    for k, v in (headers or {}).items():
+        # curl 默认支持自动解压；避免显式传 Accept-Encoding 拿到未解压的 gzip 二进制
+        if k.lower() == "accept-encoding":
+            continue
+        cmd.extend(["-H", f"{k}: {v}"])
+    if data is not None:
+        encoded = urllib.parse.urlencode(data, doseq=True) if isinstance(data, dict) else str(data)
+        cmd.extend(["--data-raw", encoded])
+    cmd.append(full_url)
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, timeout=max(5.0, float(timeout) + 5.0), check=False)
+        hdr_raw = hdr_path.read_bytes() if hdr_path.exists() else b""
+    except subprocess.TimeoutExpired as exc:
+        raise RegisterError("network", f"请求超时 {timeout}s: {url}", code="timeout") from exc
+    except OSError as exc:
+        raise RegisterError("network", f"调用 curl 失败: {exc}", code="conn") from exc
+    finally:
+        hdr_path.unlink(missing_ok=True)
+
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        if proc.returncode == 28:
+            raise RegisterError("network", f"请求超时 {timeout}s: {url}", code="timeout")
+        if proc.returncode in {5, 56} and proxy:
+            raise ProxyRotationRequired(f"代理不可用: {err[:120]}", stage="network")
+        if proc.returncode in {35, 51, 60}:
+            raise RegisterError("network", f"TLS 握手失败（可尝试 verify_tls=false）: {err[:160]}", code="tls")
+        raise RegisterError("network", f"curl 连接失败 (rc={proc.returncode}): {err[:160]}", code="conn")
+
+    # 解析最后一段响应头（兼容重定向/代理 CONNECT）
+    hdr_text = hdr_raw.decode("iso-8859-1", errors="replace")
+    blocks = [b for b in re_split_headers(hdr_text) if b.strip()]
+    last_block = blocks[-1] if blocks else ""
+    status_code = 0
+    resp_headers: dict[str, str] = {}
+    for idx, line in enumerate(last_block.splitlines()):
+        if idx == 0 and line.upper().startswith("HTTP/"):
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                status_code = int(parts[1])
+        elif ":" in line:
+            hk, _, hv = line.partition(":")
+            resp_headers[hk.strip()] = hv.strip()
+
+    resp = requests.Response()
+    resp.status_code = status_code
+    resp.url = full_url
+    resp._content = proc.stdout
+    resp.encoding = "utf-8"
+    resp.headers.update(resp_headers)
+    return resp
+
+
+def re_split_headers(hdr_text: str) -> list[str]:
+    normalized = hdr_text.replace("\r\n", "\n")
+    return [b for b in normalized.split("\n\n") if b.strip().upper().startswith("HTTP/")]
 
 DEFAULT_USER_AGENTS: tuple[str, ...] = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -124,16 +242,32 @@ class ProtocolSession:
         kwargs.setdefault("timeout", self.timeout)
         kwargs.setdefault("verify", self.verify)
         kwargs.setdefault("allow_redirects", True)
-        try:
-            resp = self.session.request(method.upper(), url, **kwargs)
-        except requests.exceptions.ProxyError as exc:
-            raise ProxyRotationRequired(f"代理不可用: {type(exc).__name__}", stage="network") from exc
-        except requests.exceptions.SSLError as exc:
-            raise RegisterError("network", f"TLS 握手失败（可尝试 verify_tls=false）: {exc}", code="tls") from exc
-        except requests.exceptions.Timeout as exc:
-            raise RegisterError("network", f"请求超时 {self.timeout}s: {url}", code="timeout") from exc
-        except requests.exceptions.ConnectionError as exc:
-            raise RegisterError("network", f"连接失败: {url} | {type(exc).__name__}", code="conn") from exc
+        if not _HAS_SSL and url.lower().startswith("https://"):
+            merged_headers = {str(k): str(v) for k, v in self.session.headers.items()}
+            if kwargs.get("headers"):
+                merged_headers.update({str(k): str(v) for k, v in kwargs["headers"].items()})
+            resp = curl_request(
+                method,
+                url,
+                headers=merged_headers,
+                params=kwargs.get("params"),
+                data=kwargs.get("data"),
+                proxy=self.proxy,
+                timeout=float(kwargs.get("timeout", self.timeout)),
+                verify=bool(kwargs.get("verify", self.verify)),
+                allow_redirects=bool(kwargs.get("allow_redirects", True)),
+            )
+        else:
+            try:
+                resp = self.session.request(method.upper(), url, **kwargs)
+            except requests.exceptions.ProxyError as exc:
+                raise ProxyRotationRequired(f"代理不可用: {type(exc).__name__}", stage="network") from exc
+            except requests.exceptions.SSLError as exc:
+                raise RegisterError("network", f"TLS 握手失败（可尝试 verify_tls=false）: {exc}", code="tls") from exc
+            except requests.exceptions.Timeout as exc:
+                raise RegisterError("network", f"请求超时 {self.timeout}s: {url}", code="timeout") from exc
+            except requests.exceptions.ConnectionError as exc:
+                raise RegisterError("network", f"连接失败: {url} | {type(exc).__name__}", code="conn") from exc
 
         if resp.status_code in ROTATE_STATUS:
             # 429 明确限流；403/407/451 多为反爬/封禁，同样换 IP

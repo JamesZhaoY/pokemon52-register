@@ -309,11 +309,25 @@ class MailHubProvider(MailProvider):
         poll = max(1.0, float(getattr(self.cfg, "poll_interval", 3.0)))
         while time.time() < deadline:
             try:
-                resp = self._http().get(
-                    f"{self.base}/mail",
-                    params={"to": address, "since": int(since)},
-                    timeout=10,
-                )
+                from .protocol import _HAS_SSL, curl_request
+
+                if self._session is None and not _HAS_SSL and self.base.lower().startswith("https://"):
+                    hdrs = {"Accept": "application/json"}
+                    if self.key:
+                        hdrs["Authorization"] = f"Bearer {self.key}"
+                    resp = curl_request(
+                        "GET",
+                        f"{self.base}/mail",
+                        headers=hdrs,
+                        params={"to": address, "since": int(since)},
+                        timeout=10,
+                    )
+                else:
+                    resp = self._http().get(
+                        f"{self.base}/mail",
+                        params={"to": address, "since": int(since)},
+                        timeout=10,
+                    )
                 if resp.status_code == 404:
                     pass  # 还没收到
                 elif resp.ok:
@@ -513,7 +527,21 @@ class PickupMailProvider(MailProvider):
         params: dict[str, str] = {"limit": "10", "days": "7"}
         if "format=" not in pickup_url:
             params["format"] = "html"
-        resp = self._http().get(pickup_url, params=params, timeout=15)
+        from .protocol import _HAS_SSL, curl_request
+
+        if self._session is None and not _HAS_SSL and pickup_url.lower().startswith("https://"):
+            resp = curl_request(
+                "GET",
+                pickup_url,
+                headers={
+                    "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) pokemon52-register/1.0",
+                },
+                params=params,
+                timeout=15,
+            )
+        else:
+            resp = self._http().get(pickup_url, params=params, timeout=15)
         if not getattr(resp, "ok", False):
             log("WARN", f"[pickup] 取件接口异常 HTTP {getattr(resp, 'status_code', '?')}")
             return []
