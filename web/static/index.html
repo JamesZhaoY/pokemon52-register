@@ -343,6 +343,7 @@
                   <div class="field">
                     <label>接码 Provider</label>
                     <select name="mail.provider" id="cfg-mail-provider">
+                      <option value="pickup">pickup (取件链接邮箱池，如 iCloud HME)</option>
                       <option value="mailhub">mailhub (生产邮箱池)</option>
                       <option value="imap">imap (通用 IMAP)</option>
                       <option value="file">file (离线目录自测)</option>
@@ -503,7 +504,7 @@
                 </div>
                 <button class="btn btn-primary btn-sm" id="btn-save-emails">保存邮箱池</button>
               </div>
-              <textarea id="pool-emails-text" class="code-textarea" rows="10" placeholder="一行一个邮箱，例如：&#10;alice@outlook.com&#10;bob@outlook.com"></textarea>
+              <textarea id="pool-emails-text" class="code-textarea" rows="10" placeholder="一行一个邮箱，pickup 模式为 邮箱----取件URL，例如：&#10;alice@icloud.com----https://icloud.22y.uk/api/pickup/<token>&#10;bob@outlook.com"></textarea>
             </div>
 
             <div class="card">
