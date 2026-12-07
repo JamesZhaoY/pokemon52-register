@@ -1,0 +1,21 @@
+# 运行产物：含账号、密码、auth_data、订阅 token，绝不入库
+results/
+logs/
+config.json
+.tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+pytest-of-*/
+.coverage
+htmlcov/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp

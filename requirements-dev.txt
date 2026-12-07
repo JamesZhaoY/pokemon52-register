@@ -1,0 +1,4 @@
+"""开发依赖：测试与静态检查。"""
+
+-r requirements.txt
+pytest>=8.0.0

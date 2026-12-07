@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pokemon52-register 可视化控制台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2.5" />
+            <path d="M2 18h32" stroke="currentColor" stroke-width="2.5" />
+            <path d="M2 18a16 16 0 0 1 32 0Z" fill="#ef4444" opacity="0.88" />
+            <circle cx="18" cy="18" r="5" fill="#0f172a" stroke="currentColor" stroke-width="2.5" />
+            <circle cx="18" cy="18" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">52Pokemon</div>
+          <div class="brand-sub">自动化注册与订阅控制台</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-dot"></span>
+          <span>控制台概览</span>
+        </button>
+        <button class="nav-item" data-tab="results">
+          <span class="nav-dot"></span>
+          <span>产物与台账</span>
+          <span class="nav-badge" id="nav-sub-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="config">
+          <span class="nav-dot"></span>
+          <span>配置与资源池</span>
+        </button>
+        <button class="nav-item" data-tab="cipher">
+          <span class="nav-dot"></span>
+          <span>协议加解密工具</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="meta-row">
+          <span>接码方式</span>
+          <strong id="side-mail-provider">-</strong>
+        </div>
+        <div class="meta-row">
+          <span>代理模式</span>
+          <strong id="side-proxy-mode">-</strong>
+        </div>
+        <div class="meta-row">
+          <span>目标套餐</span>
+          <strong id="side-plan-id">-</strong>
+        </div>
+        <div class="meta-row">
+          <span>优惠码</span>
+          <strong id="side-coupon">-</strong>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">控制台概览</h1>
+          <span class="pill pill-muted" id="config-status-pill">检查配置中…</span>
+          <span class="pill pill-idle" id="task-status-pill">
+            <span class="status-dot"></span>
+            <span id="task-status-text">空闲</span>
+          </span>
+        </div>
+        <div class="topbar-right">
+          <label class="toggle-chip" title="开关 DEBUG 级别日志">
+            <input type="checkbox" id="verbose-toggle" />
+            <span>DEBUG 日志</span>
+          </label>
+          <button class="btn btn-ghost" id="btn-refresh-all">刷新数据</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TAB 1: DASHBOARD -->
+        <section class="tab-panel active" id="tab-dashboard">
+          <!-- KPI Row -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">台账账号数</div>
+              <div class="kpi-value" id="kpi-accounts">0</div>
+              <div class="kpi-sub">results/accounts.txt</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">订阅明细数</div>
+              <div class="kpi-value accent-indigo" id="kpi-subscriptions">0</div>
+              <div class="kpi-sub">results/subscriptions.jsonl</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">有效订阅链接</div>
+              <div class="kpi-value accent-emerald" id="kpi-good">0</div>
+              <div class="kpi-sub">results/good.txt</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">邮箱池余量</div>
+              <div class="kpi-value accent-amber" id="kpi-emails">0</div>
+              <div class="kpi-sub">取出即删</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">代理池条目</div>
+              <div class="kpi-value accent-sky" id="kpi-proxies">0</div>
+              <div class="kpi-sub">pool / rotate</div>
+            </div>
+          </div>
+
+          <!-- Control Center + Live Stats -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>任务控制中心</h2>
+                  <p class="card-desc">一键触发协议检查、调试、批量注册、回登校验与去重</p>
+                </div>
+                <button class="btn btn-danger" id="btn-stop-task" disabled>停止当前任务</button>
+              </div>
+
+              <div class="action-params">
+                <div class="field">
+                  <label for="run-concurrency">并发数 (-c)</label>
+                  <input type="number" id="run-concurrency" min="1" max="16" value="1" />
+                </div>
+                <div class="field">
+                  <label for="run-count">本次上限 (-n，0=不限)</label>
+                  <input type="number" id="run-count" min="0" value="1" />
+                </div>
+                <div class="field field-wide">
+                  <label for="run-debug-email">调试指定邮箱（可选，留空走邮箱池）</label>
+                  <input type="text" id="run-debug-email" placeholder="例如 test@outlook.com" />
+                </div>
+              </div>
+
+              <div class="action-buttons">
+                <button class="btn btn-primary" data-task-mode="batch">开始批量注册</button>
+                <button class="btn btn-secondary" data-task-mode="debug">单账号调试</button>
+                <button class="btn btn-secondary" data-task-mode="dry_run">Dry-Run 预检</button>
+                <button class="btn btn-ghost" data-task-mode="verify">回登校验台账</button>
+                <button class="btn btn-ghost" data-task-mode="dedupe">台账去重</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>本次运行统计</h2>
+                  <p class="card-desc" id="task-meta-desc">尚无运行记录</p>
+                </div>
+                <span class="mono muted" id="stat-elapsed">0.0s</span>
+              </div>
+
+              <div class="stats-grid">
+                <div class="stat-box ok">
+                  <div class="stat-num" id="stat-ok">0</div>
+                  <div class="stat-lbl">成功 ok</div>
+                </div>
+                <div class="stat-box partial">
+                  <div class="stat-num" id="stat-partial">0</div>
+                  <div class="stat-lbl">半成 partial</div>
+                </div>
+                <div class="stat-box fail">
+                  <div class="stat-num" id="stat-failed">0</div>
+                  <div class="stat-lbl">失败 failed</div>
+                </div>
+                <div class="stat-box dead">
+                  <div class="stat-num" id="stat-dead">0</div>
+                  <div class="stat-lbl">丢弃 dead</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-num" id="stat-attempts">0</div>
+                  <div class="stat-lbl">尝试 attempts</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-num" id="stat-rotation">0</div>
+                  <div class="stat-lbl">换IP rotations</div>
+                </div>
+              </div>
+
+              <div class="task-error-banner hidden" id="task-error-banner"></div>
+            </div>
+          </div>
+
+          <!-- Live Log Console -->
+          <div class="card log-card">
+            <div class="card-header">
+              <div class="log-header-left">
+                <h2>实时日志流</h2>
+                <span class="sse-badge" id="sse-status">SSE 连接中…</span>
+              </div>
+              <div class="log-controls">
+                <div class="level-filters" id="log-level-filters">
+                  <button class="chip active" data-level="ALL">全部</button>
+                  <button class="chip" data-level="OK">OK</button>
+                  <button class="chip" data-level="WARN">WARN</button>
+                  <button class="chip" data-level="FAIL">FAIL</button>
+                  <button class="chip" data-level="MAIL">MAIL</button>
+                  <button class="chip" data-level="NET">NET</button>
+                  <button class="chip" data-level="DEBUG">DEBUG</button>
+                </div>
+                <input type="search" id="log-search" class="input-sm" placeholder="筛选关键字…" />
+                <label class="toggle-chip sm">
+                  <input type="checkbox" id="log-autoscroll" checked />
+                  <span>自动滚动</span>
+                </label>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-logs">清屏</button>
+              </div>
+            </div>
+            <div class="log-terminal" id="log-terminal" role="log" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: RESULTS -->
+        <section class="tab-panel" id="tab-results">
+          <div class="card">
+            <div class="card-header">
+              <div class="subtabs">
+                <button class="subtab active" data-subtab="subscriptions">订阅明细 (<span id="cnt-sub">0</span>)</button>
+                <button class="subtab" data-subtab="accounts">账号台账 (<span id="cnt-acc">0</span>)</button>
+                <button class="subtab" data-subtab="good">有效订阅 (<span id="cnt-good">0</span>)</button>
+              </div>
+              <div class="results-toolbar">
+                <input type="search" id="results-search" class="input-sm" placeholder="搜索邮箱 / 套餐 / 订单号…" />
+                <label class="toggle-chip sm">
+                  <input type="checkbox" id="reveal-secrets" />
+                  <span>显示明文密码/Token</span>
+                </label>
+                <button class="btn btn-secondary btn-sm" id="btn-copy-all-good">复制全部订阅</button>
+              </div>
+            </div>
+
+            <!-- Subscriptions Table -->
+            <div class="subpanel active" id="subpanel-subscriptions">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>邮箱</th>
+                      <th>套餐 / 周期</th>
+                      <th>订单号 / 实付</th>
+                      <th>流量 / 到期</th>
+                      <th>订阅链接</th>
+                      <th>保存时间</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-subscriptions"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Accounts Table -->
+            <div class="subpanel" id="subpanel-accounts">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>邮箱</th>
+                      <th>密码</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-accounts"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Good Links -->
+            <div class="subpanel" id="subpanel-good">
+              <div class="good-list" id="good-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: CONFIG & POOLS -->
+        <section class="tab-panel" id="tab-config">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>核心配置 (config.json)</h2>
+                <p class="card-desc" id="config-path-label">保存前自动执行 AppConfig 前置校验</p>
+              </div>
+              <div class="header-actions">
+                <button class="btn btn-ghost" id="btn-reload-config">重新加载</button>
+                <button class="btn btn-primary" id="btn-save-config">校验并保存配置</button>
+              </div>
+            </div>
+
+            <div class="config-error-banner hidden" id="config-error-banner"></div>
+
+            <form id="config-form" class="config-sections">
+              <!-- Site -->
+              <fieldset class="cfg-group">
+                <legend>站点参数 (site)</legend>
+                <div class="form-grid">
+                  <div class="field field-wide">
+                    <label>注册入口 (signup_url)</label>
+                    <input type="text" name="site.signup_url" />
+                  </div>
+                  <div class="field field-wide">
+                    <label>API 主机 (api_base)</label>
+                    <input type="text" name="site.api_base" />
+                  </div>
+                  <div class="field">
+                    <label>目标套餐 ID (plan_id)</label>
+                    <input type="number" name="site.plan_id" min="1" />
+                  </div>
+                  <div class="field">
+                    <label>优惠码 (coupon_code)</label>
+                    <input type="text" name="site.coupon_code" placeholder="留空按原价下单" />
+                  </div>
+                  <div class="field">
+                    <label>优先周期 (preferred_period)</label>
+                    <select name="site.preferred_period">
+                      <option value="month_price">month_price (月付)</option>
+                      <option value="quarter_price">quarter_price (季付)</option>
+                      <option value="half_year_price">half_year_price (半年)</option>
+                      <option value="year_price">year_price (年付)</option>
+                      <option value="two_year_price">two_year_price (两年)</option>
+                      <option value="three_year_price">three_year_price (三年)</option>
+                      <option value="onetime_price">onetime_price (一次性)</option>
+                    </select>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Mail -->
+              <fieldset class="cfg-group">
+                <legend>接码设置 (mail)</legend>
+                <div class="form-grid">
+                  <div class="field">
+                    <label>接码 Provider</label>
+                    <select name="mail.provider" id="cfg-mail-provider">
+                      <option value="mailhub">mailhub (生产邮箱池)</option>
+                      <option value="imap">imap (通用 IMAP)</option>
+                      <option value="file">file (离线目录自测)</option>
+                      <option value="console">console (终端手动)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>等信超时秒数 (max_wait)</label>
+                    <input type="number" name="mail.max_wait" min="10" />
+                  </div>
+                  <div class="field">
+                    <label>轮询间隔秒数 (poll_interval)</label>
+                    <input type="number" step="0.5" name="mail.poll_interval" min="0.5" />
+                  </div>
+                  <div class="field">
+                    <label>邮箱池文件 (pool_file)</label>
+                    <input type="text" name="mail.pool_file" />
+                  </div>
+                  <div class="field">
+                    <label>离线收件目录 (watch_dir)</label>
+                    <input type="text" name="mail.watch_dir" />
+                  </div>
+                  <div class="field">
+                    <label>允许后缀 (逗号分隔)</label>
+                    <input type="text" name="mail.allowed_suffixes" placeholder="outlook.com, hotmail.com" />
+                  </div>
+                  <div class="field imap-only">
+                    <label>IMAP Host</label>
+                    <input type="text" name="mail.host" />
+                  </div>
+                  <div class="field imap-only">
+                    <label>IMAP Port</label>
+                    <input type="number" name="mail.port" />
+                  </div>
+                  <div class="field imap-only">
+                    <label>IMAP Username</label>
+                    <input type="text" name="mail.username" />
+                  </div>
+                  <div class="field imap-only">
+                    <label>IMAP Password / ${ENV}</label>
+                    <input type="password" name="mail.password" autocomplete="off" />
+                  </div>
+                  <div class="field imap-only">
+                    <label>IMAP Mailbox</label>
+                    <input type="text" name="mail.mailbox" />
+                  </div>
+                  <div class="field imap-only checkbox-field">
+                    <label>
+                      <input type="checkbox" name="mail.ssl" />
+                      <span>启用 IMAP SSL</span>
+                    </label>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Proxy -->
+              <fieldset class="cfg-group">
+                <legend>代理设置 (proxy)</legend>
+                <div class="form-grid">
+                  <div class="field">
+                    <label>代理模式 (mode)</label>
+                    <select name="proxy.mode">
+                      <option value="direct">direct (直连)</option>
+                      <option value="single">single (单代理)</option>
+                      <option value="pool">pool (池轮询)</option>
+                      <option value="rotate">rotate (随机轮换)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>单代理地址 (url)</label>
+                    <input type="text" name="proxy.url" placeholder="http://user:pass@host:port" />
+                  </div>
+                  <div class="field">
+                    <label>代理池文件 (pool_file)</label>
+                    <input type="text" name="proxy.pool_file" />
+                  </div>
+                  <div class="field">
+                    <label>默认协议 (scheme)</label>
+                    <input type="text" name="proxy.scheme" />
+                  </div>
+                  <div class="field">
+                    <label>最大换 IP 次数 (max_rotations)</label>
+                    <input type="number" name="proxy.max_rotations" min="0" />
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Run & Password -->
+              <fieldset class="cfg-group">
+                <legend>并发、重试与密码策略 (run / password)</legend>
+                <div class="form-grid">
+                  <div class="field">
+                    <label>默认并发 (concurrency, 1-16)</label>
+                    <input type="number" name="run.concurrency" min="1" max="16" />
+                  </div>
+                  <div class="field">
+                    <label>最大数量 (max_count, 0=不限)</label>
+                    <input type="number" name="run.max_count" min="0" />
+                  </div>
+                  <div class="field">
+                    <label>守护目标 (target_keys)</label>
+                    <input type="number" name="run.target_keys" min="0" />
+                  </div>
+                  <div class="field">
+                    <label>账号间隔秒 (delay_between)</label>
+                    <input type="number" step="0.5" name="run.delay_between" min="0" />
+                  </div>
+                  <div class="field">
+                    <label>重试次数 (max_retries)</label>
+                    <input type="number" name="run.max_retries" min="0" />
+                  </div>
+                  <div class="field">
+                    <label>退避基数秒 (backoff)</label>
+                    <input type="number" step="0.5" name="run.backoff" min="0" />
+                  </div>
+                  <div class="field">
+                    <label>请求超时秒 (request_timeout)</label>
+                    <input type="number" step="1" name="run.request_timeout" min="1" />
+                  </div>
+                  <div class="field checkbox-field">
+                    <label>
+                      <input type="checkbox" name="run.verify_tls" />
+                      <span>校验 TLS 证书 (verify_tls)</span>
+                    </label>
+                  </div>
+                  <div class="field">
+                    <label>固定密码 (留空则随机生成)</label>
+                    <input type="password" name="password" autocomplete="off" placeholder="留空使用前缀+随机" />
+                  </div>
+                  <div class="field">
+                    <label>密码前缀 (password_prefix)</label>
+                    <input type="text" name="password_prefix" />
+                  </div>
+                  <div class="field">
+                    <label>随机密码长度 (≥ 8)</label>
+                    <input type="number" name="password_length" min="8" />
+                  </div>
+                  <div class="field">
+                    <label>结果目录 (results_dir)</label>
+                    <input type="text" name="results_dir" />
+                  </div>
+                  <div class="field">
+                    <label>日志目录 (log_dir)</label>
+                    <input type="text" name="log_dir" />
+                  </div>
+                </div>
+              </fieldset>
+            </form>
+          </div>
+
+          <!-- Pools Editor -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>邮箱池编辑器</h2>
+                  <p class="card-desc mono" id="pool-emails-path">-</p>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-save-emails">保存邮箱池</button>
+              </div>
+              <textarea id="pool-emails-text" class="code-textarea" rows="10" placeholder="一行一个邮箱，例如：&#10;alice@outlook.com&#10;bob@outlook.com"></textarea>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>代理池编辑器</h2>
+                  <p class="card-desc mono" id="pool-proxies-path">-</p>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-save-proxies">保存代理池</button>
+              </div>
+              <textarea id="pool-proxies-text" class="code-textarea" rows="10" placeholder="一行一个代理 URL，例如：&#10;http://127.0.0.1:7890&#10;socks5://user:pass@1.2.3.4:1080"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: CIPHER TOOL -->
+        <section class="tab-panel" id="tab-cipher">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>响应体置换加解密调试器</h2>
+                <p class="card-desc">复刻前端 chunk Dta3Ylht 的 base64 + 68 元置换（默认 10 轮，置换阶 732）</p>
+              </div>
+              <div class="header-actions">
+                <label class="inline-field">
+                  <span>轮数 (rounds)</span>
+                  <input type="number" id="cipher-rounds" value="10" min="0" max="1000" class="input-sm w-80" />
+                </label>
+                <button class="btn btn-ghost btn-sm" id="btn-cipher-sample">填入示例 JSON</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="block-label">输入（Base64 密文 或 明文 JSON）</label>
+                <textarea id="cipher-input" class="code-textarea" rows="12" placeholder="粘贴接口返回的加密响应体，或输入 JSON 对象用于加密…"></textarea>
+                <div class="cipher-actions">
+                  <button class="btn btn-primary" id="btn-cipher-decrypt">解密为 JSON</button>
+                  <button class="btn btn-secondary" id="btn-cipher-encrypt">加密为密文</button>
+                </div>
+              </div>
+              <div>
+                <div class="label-row">
+                  <label class="block-label">输出结果</label>
+                  <span class="muted mono" id="cipher-meta">置换阶: 732</span>
+                </div>
+                <textarea id="cipher-output" class="code-textarea" rows="12" readonly placeholder="执行结果将显示在这里…"></textarea>
+                <div class="cipher-actions">
+                  <button class="btn btn-ghost" id="btn-cipher-copy">复制结果</button>
+                  <button class="btn btn-ghost" id="btn-cipher-swap">交换输入/输出</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
