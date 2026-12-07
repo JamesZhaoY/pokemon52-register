@@ -114,7 +114,7 @@ def _list_element_type(annotation: Any) -> type:
 class MailConfig:
     """接码配置。``provider`` 决定 :func:`core.mail.build_provider` 分支。"""
 
-    provider: str = "mailhub"          # mailhub | imap | pickup | file | console
+    provider: str = "mailhub"          # mailhub | imap | file | console
     max_wait: int = 120                # 等信超时（秒）
     poll_interval: float = 3.0         # 轮询间隔（秒）
     # --- imap ---
@@ -196,16 +196,16 @@ class AppConfig:
             problems.append("proxy.mode=single 但未填写 proxy.url")
         if self.proxy.mode in {"pool", "rotate"} and not (self.proxy.pool_file or self.proxy.url):
             problems.append(f"proxy.mode={self.proxy.mode} 但 proxy.pool_file 与 proxy.url 均为空")
-        if self.mail.provider not in {"mailhub", "imap", "pickup", "file", "console"}:
-            problems.append(f"mail.provider={self.mail.provider!r} 非法，应为 mailhub/imap/pickup/file/console")
+        if self.mail.provider not in {"mailhub", "imap", "file", "console"}:
+            problems.append(f"mail.provider={self.mail.provider!r} 非法，应为 mailhub/imap/file/console")
         if self.mail.max_wait < 10:
             problems.append("mail.max_wait 建议 >= 10 秒")
         if self.mail.provider == "imap" and not (self.mail.host and self.mail.username):
             problems.append("mail.provider=imap 但 host/username 未填")
         if self.mail.provider == "file" and not self.mail.watch_dir:
             problems.append("mail.provider=file 但 mail.watch_dir 未填")
-        if self.mail.provider in {"mailhub", "pickup"} and not self.mail.pool_file:
-            problems.append(f"mail.provider={self.mail.provider} 但 mail.pool_file 未填（邮箱池为空将跑 0 个账号）")
+        if self.mail.provider == "mailhub" and not self.mail.pool_file:
+            problems.append("mail.provider=mailhub 但 mail.pool_file 未填（邮箱池为空将跑 0 个账号）")
 
         pwd = self.password or (self.password_pool[0] if self.password_pool else "")
         if pwd and len(pwd) < MIN_PASSWORD_LEN:

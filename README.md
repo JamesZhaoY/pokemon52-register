@@ -72,8 +72,8 @@ python run.py --web --port 9000 --no-browser
 | `site.plan_id` | 目标套餐，默认 `8`（入门精灵球） |
 | `site.coupon_code` | 优惠码，默认 `幸福蛋`；置空则按原价下单并因需支付而终止 |
 | `site.preferred_period` | 优先周期，默认 `month_price`；受优惠码 `limit_period` 约束 |
-| `mail.provider` | `pickup`（取件链接，如 iCloud HME）/ `mailhub`（生产）/ `imap`（通用）/ `file`（离线）/ `console`（手动） |
-| `mail.pool_file` | 邮箱池，一行一个（`pickup` 模式为 `邮箱----取件URL`），**取出即删**（并发不抢号） |
+| `mail.provider` | `mailhub`（生产）/ `imap`（通用）/ `file`（离线）/ `console`（手动） |
+| `mail.pool_file` | 邮箱池，一行一个，**取出即删**（并发不抢号） |
 | `proxy.mode` | `direct` / `single` / `pool` / `rotate` |
 | `password` / `password_pool` | 留空则按 `password_prefix` + 随机体生成 |
 | `password_length` | 生成密码长度，**必须 ≥ 8**（前端 `min:8`） |
